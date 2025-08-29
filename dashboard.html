@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>AMKO — Dashboard</title>
+
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+
+  <style>
+    :root{
+      --bg:#F8FAFC;--panel:#FFFFFF;--text:#0F172A;--muted:#475569;
+      --brand:#2563EB;--hover:#F1F5F9;--border:#E2E8F0;
+      --shadow:0 6px 24px rgba(2,6,23,.06),0 2px 8px rgba(2,6,23,.05)
+    }
+    .dark{
+      --bg:#0B1220;--panel:#0F172A;--text:#E5E7EB;--muted:#94A3B8;
+      --brand:#60A5FA;--hover:#111827;--border:#1F2937;
+      --shadow:0 8px 32px rgba(0,0,0,.35)
+    }
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 system-ui,-apple-system,Segoe UI,Roboto,Arial}
+    a{color:inherit;text-decoration:none}
+
+    .app{display:grid;grid-template-columns:260px 1fr;min-height:100vh}
+
+    /* ==== SIDEBAR (disamakan dengan halaman manajemen pengguna) ==== */
+    .sidebar{
+      position:sticky;top:0;height:100vh;background:var(--panel);
+      border-right:1px solid var(--border);padding:14px;box-shadow:var(--shadow);
+      z-index:10;overflow:auto
+    }
+    .brand{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+    .logo{width:36px;height:36px;border-radius:10px;background:var(--brand);color:#fff;display:grid;place-items:center;font-weight:800}
+    .menu a{display:flex;gap:10px;padding:10px;border-radius:10px;border:1px solid transparent}
+    .menu a:hover{background:rgba(37,99,235,.08);border-color:rgba(37,99,235,.2)}
+    .menu a.active,
+    .menu a[aria-current="page"]{background:rgba(37,99,235,.12);border-color:rgba(37,99,235,.28)}
+
+    .topbar{position:sticky;top:0;background:var(--panel);border-bottom:1px solid var(--border);display:flex;align-items:center;gap:12px;padding:10px 14px;z-index:1}
+    .chip{font-size:12px;color:var(--muted)}
+    .content{padding:18px;display:grid;gap:16px}
+    .card{background:var(--panel);border:1px solid var(--border);border-radius:14px;box-shadow:var(--shadow);padding:16px}
+
+    .stat-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:12px}
+    .stat .title{font-size:12px;color:var(--muted)}
+    .stat .val{font-weight:700;font-size:18px}
+
+    /* Filter rapi & konsisten */
+    .flt-wrap .form-label{font-size:12px;color:var(--muted);margin-bottom:4px;line-height:1.2}
+    .flt-wrap .form-control,.flt-wrap .form-select{padding:.45rem .5rem;font-size:13px;height:38px}
+    .flt-wrap .row.g-2 > [class^="col-"], .flt-wrap .row.g-2 > [class*=" col-"]{display:flex;flex-direction:column;justify-content:flex-end}
+
+    /* Tabel + sticky header */
+    table{width:100%;border-collapse:collapse}
+    th,td{padding:10px;border-top:1px solid var(--border)}
+    thead th{background:rgba(37,99,235,.10);text-align:left}
+    .table-sticky thead th{position:sticky;top:0;z-index:2}
+
+    /* Owner gating */
+    body.not-owner .owner-only{display:none !important;}
+
+    /* Print: non-owner tidak bisa print apapun (sesuai kesepakatan) */
+    @media print{
+      body.not-owner *{display:none !important;}
+    }
+
+    /* Loading overlay */
+    .pos-rel{position:relative}
+    .loading-overlay{
+      position:absolute; inset:0; display:none; align-items:center; justify-content:center;
+      background:rgba(255,255,255,.6)
+    }
+    .dark .loading-overlay{background:rgba(0,0,0,.35)}
+    .loading-overlay.show{display:flex}
+    .loading-overlay .spinner-border{width:2.5rem;height:2.5rem}
+  </style>
+</head>
+<body>
+<div id="root" class="app">
+  <!-- ===== SIDEBAR (standar seperti halaman manajemen pengguna) ===== -->
+  <aside class="sidebar" aria-label="Sidebar">
+    <div class="brand">
+      <div class="logo">A</div>
+      <div>
+        <div style="font-weight:700">AMKO Panel</div>
+        <div style="font-size:12px;color:var(--muted)">Mini ATM</div>
+      </div>
+    </div>
+    <nav class="menu">
+      <a href="dashboard.html" aria-current="page">📊 Dashboard</a>
+      <a href="saldo-akun-awal.html">💰 Saldo Akun (awal)</a>
+      <a href="mutasi-saldo.html">🔄 Mutasi Saldo</a>
+      <a href="transaksi-mini-atm.html">🏧 Transaksi Mini ATM</a>
+      <a id="linkManage" class="owner-only" href="manajemen-pengguna.html">👥 Manajemen Pengguna</a>
+      <a href="#" id="logoutLink">🚪 Logout</a>
+    </nav>
+    <div class="mt-2" style="font-size:12px;color:var(--muted)">
+      Login: <strong id="currentUser">—</strong>
+    </div>
+  </aside>
+
+  <!-- ===== MAIN (tetap 100%) ===== -->
+  <main>
+    <header class="topbar">
+      <strong>Dashboard</strong>
+      <span class="chip">Tanggal: <span id="today"></span></span>
+    </header>
+
+    <section class="content">
+      <!-- Filter -->
+      <div class="card flt-wrap" id="ownerFilters">
+        <div class="row g-2 align-items-end">
+          <div class="col-12 col-md-3">
+            <label class="form-label">Cabang</label>
+            <select id="selBranch" class="form-select">
+              <option value="">Semua Cabang</option>
+            </select>
+            <div id="noteBranch" class="form-text" style="font-size:12px;color:#64748b"></div>
+          </div>
+
+          <div class="col-6 col-md-2">
+            <label class="form-label">Periode</label>
+            <select id="selPeriod" class="form-select">
+              <option value="bulan">Bulanan</option>
+              <option value="tahun">Tahunan</option>
+            </select>
+          </div>
+
+          <!-- Bulanan -->
+          <div class="col-6 col-md-3" id="wrapMonth">
+            <label class="form-label">Pilih Bulan</label>
+            <input type="month" id="selMonth" class="form-control">
+          </div>
+
+          <!-- Tahunan -->
+          <div class="col-6 col-md-2 d-none" id="wrapYear">
+            <label class="form-label">Tahun</label>
+            <input type="number" id="selYear" class="form-control" min="2000" max="2100">
+          </div>
+          <div class="col-6 col-md-3 d-none" id="wrapYearMonth">
+            <label class="form-label">Bulan (opsional)</label>
+            <select id="selYearMonth" class="form-select">
+              <option value="">Semua Bulan</option>
+            </select>
+          </div>
+
+          <div class="col-12 col-md-2 owner-only">
+            <label class="form-label d-none d-md-block">&nbsp;</label>
+            <button class="btn btn-primary w-100" id="btnApply">Terapkan</button>
+          </div>
+        </div>
+
+        <!-- Preset periode cepat (Owner saja) -->
+        <div class="d-flex gap-2 justify-content-end mt-2 owner-only">
+          <button class="btn btn-outline-primary btn-sm" id="presetToday">Hari ini</button>
+          <button class="btn btn-outline-primary btn-sm" id="presetWeek">Minggu ini</button>
+          <button class="btn btn-outline-primary btn-sm" id="presetMonth">Bulan ini</button>
+          <button class="btn btn-outline-primary btn-sm" id="presetYear">Tahun ini</button>
+        </div>
+      </div>
+
+      <!-- KPI -->
+      <div class="card">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+          <h5 class="m-0">Ringkasan</h5>
+          <!-- Cetak PDF & Export CSV (Owner saja) -->
+          <div class="owner-only d-flex gap-2">
+            <button class="btn btn-outline-secondary btn-sm" id="btnExportCsv">⬇️ Export CSV</button>
+            <button class="btn btn-outline-secondary btn-sm" id="btnPrint">🖨️ Cetak / Simpan PDF</button>
+          </div>
+        </div>
+        <div class="stat-grid mt-2">
+          <div class="stat"><div class="title"><b>Transfer</b></div><div id="kpiTransfer" class="val">Rp 0</div></div>
+          <div class="stat"><div class="title"><b>Tarik</b></div><div id="kpiTarik" class="val">Rp 0</div></div>
+          <div class="stat"><div class="title"><b>Omset</b></div><div id="kpiOmset" class="val">Rp 0</div></div>
+          <!-- Profit (Owner saja) + tooltip rumus -->
+          <div class="stat owner-only" id="kpiProfitBlock">
+            <div class="title">
+              <b style="color:#0d6efd">Profit</b>
+              <span class="text-muted" data-bs-toggle="tooltip" title="Rumus: Adm Luar + Adm Dalam − Adm Bank">ⓘ</span>
+            </div>
+            <div id="kpiProfit" class="val">Rp 0</div>
+          </div>
+          <div class="stat"><div class="title"><b>Adm Bank</b></div><div id="kpiAdmBank" class="val">Rp 0</div></div>
+          <div class="stat"><div class="title"><b>Jumlah Transaksi</b></div><div id="kpiCount" class="val">0</div></div>
+        </div>
+        <small id="kpiSubtitle" class="text-muted d-block mt-2"></small>
+      </div>
+
+      <!-- Laporan -->
+      <div class="card pos-rel" id="laporanWrap">
+        <div class="loading-overlay" id="loadingOverlay">
+          <div class="spinner-border text-primary" role="status" aria-label="Memuat"></div>
+        </div>
+        <h5 id="lapTitle" class="m-0">Laporan</h5>
+        <div class="table-responsive mt-2">
+          <table class="table table-hover table-sticky" id="tblLap">
+            <thead>
+              <tr>
+                <th id="thPeriod">Tanggal</th>
+                <th class="text-end">Omset</th>
+                <th class="text-end">Transfer</th>
+                <th class="text-end">Tarik</th>
+                <th class="text-end owner-only" id="thProfit" data-bs-toggle="tooltip" title="Adm Luar + Adm Dalam − Adm Bank">Profit</th>
+                <th class="text-end">Admin Bank</th>
+                <th class="text-end">Total Transaksi</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+            <tfoot>
+              <tr>
+                <th>Total</th>
+                <th class="text-end" id="totOmset">Rp 0</th>
+                <th class="text-end" id="totTransfer">Rp 0</th>
+                <th class="text-end" id="totTarik">Rp 0</th>
+                <th class="text-end owner-only" id="totProfit">Rp 0</th>
+                <th class="text-end" id="totAdmBank">Rp 0</th>
+                <th class="text-end" id="totCount">0</th>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </div>
+
+    </section>
+  </main>
+</div>
+
+<script>
+/* ====== Auth & Shell ====== */
+const AUTH_KEY='amko.auth', EXP_KEY=AUTH_KEY+':exp', LOGIN_PAGE='login.html';
+let session=null;
+(function requireAuth(){
+  try{ session=JSON.parse(localStorage.getItem(AUTH_KEY))||null }catch{ session=null }
+  const exp=Number(localStorage.getItem(EXP_KEY))||0;
+  const expired = exp && Date.now()>exp;
+  if(!session || expired){
+    if(expired){ localStorage.removeItem(AUTH_KEY); localStorage.removeItem(EXP_KEY); }
+    location.href=LOGIN_PAGE;
+  }
+})();
+document.getElementById('today').textContent=new Date().toLocaleDateString('id-ID',{weekday:'long',year:'numeric',month:'long',day:'numeric'});
+document.getElementById('currentUser').textContent = (session?.name||session?.username||'Pengguna') + (session?.role?` (${session.role})`:'');
+
+/* Sembunyikan link manajemen untuk non-owner + set body role */
+(function(){
+  const isOwner = (session?.role||'').toLowerCase()==='owner';
+  const linkManage = document.getElementById('linkManage');
+  if(linkManage && !isOwner){ linkManage.style.display='none'; }
+  document.body.classList.toggle('owner',  isOwner);
+  document.body.classList.toggle('not-owner', !isOwner);
+  document.getElementById('btnPrint')?.addEventListener('click', ()=>{ if(isOwner) window.print(); });
+})();
+document.getElementById('logoutLink')?.addEventListener('click', (e)=>{e.preventDefault();localStorage.removeItem(AUTH_KEY);localStorage.removeItem(EXP_KEY);location.href=LOGIN_PAGE});
+
+/* ====== Data ====== */
+const USERS_KEY='amko.users', BR_KEY='amko.branches', TRANS_KEY='transMini';
+const MONTHS=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+const fmt=n=>'Rp '+(Number(n)||0).toLocaleString('id-ID');
+
+function loadJSON(k, def){ try{ return JSON.parse(localStorage.getItem(k)) ?? def }catch{ return def } }
+
+let users = loadJSON(USERS_KEY,[]).map(u=>({name2:'',branch:'',...u}));
+let branches = loadJSON(BR_KEY,[]);
+let transaksi = loadJSON(TRANS_KEY,[]);
+
+/* username -> branch */
+const userBranch = new Map();
+users.forEach(u=>{ if(u.username) userBranch.set(u.username.toLowerCase(), u.branch||''); });
+
+/* ====== UI ====== */
+const elBranch=document.getElementById('selBranch');
+const elPeriod=document.getElementById('selPeriod');
+const wrapMonth=document.getElementById('wrapMonth');
+const wrapYear=document.getElementById('wrapYear');
+const wrapYearMonth=document.getElementById('wrapYearMonth');
+const elMonth=document.getElementById('selMonth');
+const elYear=document.getElementById('selYear');
+const elYearMonth=document.getElementById('selYearMonth');
+const btnApply=document.getElementById('btnApply');
+const overlay=document.getElementById('loadingOverlay');
+
+let quickPreset=null; // 'today' | 'week' | 'month' | 'year' | null
+
+function profitOf(t){
+  const admLuar=Number(t.admLuar||0), admDalam=Number(t.admDalam||0), admBank=Number(t.admBank||0);
+  return admLuar + admDalam - admBank;
+}
+function branchOfTrans(t){
+  const uname = (t.user||'').toLowerCase();
+  return userBranch.get(uname)||'';
+}
+
+/* ====== Init filters ====== */
+(function initFilters(){
+  const isOwner = (session?.role||'').toLowerCase()==='owner';
+  const me = (users||[]).find(u => (u.username||'').toLowerCase() === (session?.username||'').toLowerCase());
+  const myBranch = me?.branch || '';
+
+  if(isOwner){
+    elBranch.innerHTML = '<option value=\"\">Semua Cabang</option>' + (branches||[]).map(b=>`<option>${b}</option>`).join('');
+    const saved = localStorage.getItem('dash.branch') ?? '';
+    elBranch.value = saved;
+    elBranch.disabled = false;
+    document.getElementById('noteBranch').textContent='';
+  } else {
+    const label = myBranch || '—';
+    elBranch.innerHTML = `<option value="${myBranch}">${label}</option>`;
+    elBranch.value = myBranch;
+    elBranch.disabled = true;
+    localStorage.setItem('dash.branch', myBranch);
+    document.getElementById('noteBranch').textContent = `Akses cabang: ${label} (terkunci)`;
+  }
+
+  // Periode & kontrol bulan/tahun
+  elYearMonth.innerHTML = '<option value="">Semua Bulan</option>'+MONTHS.map((m,i)=>`<option value="${i}">${m}</option>`).join('');
+  const now=new Date();
+  const ym = String(localStorage.getItem('dash.month') || `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`);
+  elMonth.value = ym;
+  const yr = Number(localStorage.getItem('dash.year') || now.getFullYear());
+  elYear.value = yr;
+  const yMon = localStorage.getItem('dash.yearMonth') || '';
+  elYearMonth.value = yMon;
+  const prd = localStorage.getItem('dash.period') || 'bulan';
+  elPeriod.value = prd;
+  togglePeriod(prd);
+
+  // Events + loading overlay ringan
+  const renderWithLoading=()=>{ overlay.classList.add('show'); setTimeout(()=>{ renderTable(); overlay.classList.remove('show'); }, 350); };
+
+  elPeriod.addEventListener('change', (e)=>{ localStorage.setItem('dash.period', e.target.value); togglePeriod(e.target.value); quickPreset=null; renderWithLoading(); });
+  btnApply?.addEventListener('click', ()=>{ // owner only
+    localStorage.setItem('dash.branch', elBranch.value||'');
+    localStorage.setItem('dash.period', elPeriod.value);
+    localStorage.setItem('dash.month', elMonth.value);
+    localStorage.setItem('dash.year', elYear.value);
+    localStorage.setItem('dash.yearMonth', elYearMonth.value);
+    quickPreset=null;
+    renderWithLoading();
+  });
+  elBranch.addEventListener('change', ()=>{ localStorage.setItem('dash.branch', elBranch.value||''); renderWithLoading(); });
+  elMonth.addEventListener('change', ()=>{ localStorage.setItem('dash.month', elMonth.value); quickPreset=null; renderWithLoading(); });
+  elYear.addEventListener('change', ()=>{ localStorage.setItem('dash.year', elYear.value); quickPreset=null; renderWithLoading(); });
+  elYearMonth.addEventListener('change', ()=>{ localStorage.setItem('dash.yearMonth', elYearMonth.value); quickPreset=null; renderWithLoading(); });
+
+  // Preset tombol (owner saja)
+  document.getElementById('presetToday')?.addEventListener('click', ()=>{
+    elPeriod.value='bulan'; togglePeriod('bulan');
+    const d=new Date(); elMonth.value = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+    quickPreset='today'; renderWithLoading();
+  });
+  document.getElementById('presetWeek')?.addEventListener('click', ()=>{
+    elPeriod.value='bulan'; togglePeriod('bulan');
+    const d=new Date(); elMonth.value = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+    quickPreset='week'; renderWithLoading();
+  });
+  document.getElementById('presetMonth')?.addEventListener('click', ()=>{
+    const d=new Date();
+    elPeriod.value='bulan'; togglePeriod('bulan');
+    elMonth.value = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+    quickPreset=null; renderWithLoading();
+  });
+  document.getElementById('presetYear')?.addEventListener('click', ()=>{
+    const d=new Date();
+    elPeriod.value='tahun'; togglePeriod('tahun');
+    elYear.value = d.getFullYear(); elYearMonth.value='';
+    quickPreset=null; renderWithLoading();
+  });
+
+  // Export CSV (owner)
+  document.getElementById('btnExportCsv')?.addEventListener('click', ()=>{
+    const rows=[...document.querySelectorAll('#tblLap tbody tr')];
+    if(!rows.length){ alert('Tidak ada data untuk diexport.'); return; }
+    const hdrs=[...document.querySelectorAll('#tblLap thead th')].filter(th=>getComputedStyle(th).display!=='none').map(th=>th.textContent.trim());
+    const lines=[hdrs.join(',')];
+    rows.forEach(tr=>{
+      const cols=[...tr.children].filter(td=>getComputedStyle(td).display!=='none').map(td=>('"'+td.textContent.trim().replaceAll('"','""')+'"'));
+      lines.push(cols.join(','));
+    });
+    const blob=new Blob([lines.join('\n')],{type:'text/csv;charset=utf-8;'});
+    const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download='laporan-dashboard.csv'; a.click(); URL.revokeObjectURL(url);
+  });
+
+  renderWithLoading();
+})();
+
+function togglePeriod(val){
+  if(val==='bulan'){
+    wrapMonth.classList.remove('d-none');
+    wrapYear.classList.add('d-none');
+    wrapYearMonth.classList.add('d-none');
+    document.getElementById('thPeriod').textContent='Tanggal';
+    document.getElementById('lapTitle').textContent='Laporan Harian (Bulanan)';
+  }else{
+    wrapMonth.classList.add('d-none');
+    wrapYear.classList.remove('d-none');
+    wrapYearMonth.classList.remove('d-none');
+    document.getElementById('thPeriod').textContent='Bulan';
+    document.getElementById('lapTitle').textContent='Laporan Bulanan (Tahunan)';
+  }
+}
+
+/* Helpers periode */
+function startOfWeek(d){ const x=new Date(d); const day=(x.getDay()+6)%7; x.setHours(0,0,0,0); x.setDate(x.getDate()-day); return x; } // Senin
+function endOfWeek(d){ const s=startOfWeek(d); const e=new Date(s); e.setDate(s.getDate()+6); e.setHours(23,59,59,999); return e; }
+function sameDay(a,b){ return a.getFullYear()===b.getFullYear() && a.getMonth()===b.getMonth() && a.getDate()===b.getDate(); }
+
+/* ====== Filter helpers ====== */
+function passBranch(t){
+  const selected = elBranch.value || '';
+  if(!selected) return true;
+  return branchOfTrans(t)===selected;
+}
+function inMonth(t, yyyyMM){ if(!t?.at) return false; return String(t.at).startsWith(yyyyMM); }
+function inYear(t, year){ if(!t?.at) return false; return Number(String(t.at).slice(0,4))===Number(year); }
+function monthIndex(t){ return new Date(t.at).getMonth(); }
+function dayKey(t){ return String(t.at).slice(0,10); }
+
+/* ====== Render KPI & Tabel ====== */
+function renderTable(){
+  // tooltips (re)init
+  const tTips=[...document.querySelectorAll('[data-bs-toggle="tooltip"]')].map(el=>new bootstrap.Tooltip(el));
+
+  let data = (transaksi||[]).filter(passBranch);
+
+  // KPI ringkas
+  const transferAll = data.filter(x=>x.jenis==='Transfer').reduce((s,x)=>s+Number(x.nominal||0),0);
+  const tarikAll = data.filter(x=>x.jenis==='Tarik Tunai').reduce((s,x)=>s+Number(x.nominal||0),0);
+  const omsetAll = transferAll + tarikAll;
+  const profitAll = data.reduce((s,x)=>s+profitOf(x),0);
+  const admAll = data.reduce((s,x)=>s+Number(x.admBank||0),0);
+  const countAll = data.length;
+
+  document.getElementById('kpiTransfer').textContent=fmt(transferAll);
+  document.getElementById('kpiTarik').textContent=fmt(tarikAll);
+  document.getElementById('kpiOmset').textContent=fmt(omsetAll);
+  document.getElementById('kpiProfit').textContent=fmt(profitAll);
+  document.getElementById('kpiAdmBank').textContent=fmt(admAll);
+  document.getElementById('kpiCount').textContent=countAll.toLocaleString('id-ID');
+
+  const prd = elPeriod.value;
+  let rows=[];
+  let subtitleExtra='';
+
+  if(prd==='bulan'){
+    const ym = elMonth.value || new Date().toISOString().slice(0,7);
+    data = data.filter(t=>inMonth(t, ym));
+
+    if(quickPreset==='today'){
+      const today=new Date(); data = data.filter(t=>sameDay(new Date(t.at), today));
+      subtitleExtra=' • Preset: Hari ini';
+    }else if(quickPreset==='week'){
+      const s=startOfWeek(new Date()), e=endOfWeek(new Date());
+      data = data.filter(t=>{ const d=new Date(t.at); return d>=s && d<=e; });
+      subtitleExtra=' • Preset: Minggu ini';
+    }
+
+    const byDay=new Map();
+    data.forEach(t=>{ const k=dayKey(t); if(!byDay.has(k)) byDay.set(k,[]); byDay.get(k).push(t); });
+
+    rows = [...byDay.keys()].sort().map(key=>{
+      const arr=byDay.get(key);
+      const transfer = arr.filter(x=>x.jenis==='Transfer').reduce((s,x)=>s+Number(x.nominal||0),0);
+      const tarik = arr.filter(x=>x.jenis==='Tarik Tunai').reduce((s,x)=>s+Number(x.nominal||0),0);
+      const omset = transfer + tarik;
+      const profit = arr.reduce((s,x)=>s+profitOf(x),0);
+      const admBank = arr.reduce((s,x)=>s+Number(x.admBank||0),0);
+      const count = arr.length;
+      return {label:key, transfer, tarik, omset, profit, admBank, count};
+    });
+
+    const [y,m]=ym.split('-');
+    document.getElementById('kpiSubtitle').textContent = `Periode: ${MONTHS[Number(m)-1]} ${y}` + (elBranch.value?` • Cabang: ${elBranch.value}`:' • Semua Cabang') + subtitleExtra;
+
+  }else{
+    const year = Number(elYear.value||new Date().getFullYear());
+    const monSel = elYearMonth.value;
+    data = data.filter(t=>inYear(t, year));
+
+    if(monSel===''){
+      rows = Array.from({length:12}, (_,mi)=>{
+        const arr = data.filter(t=>monthIndex(t)===mi);
+        const transfer = arr.filter(x=>x.jenis==='Transfer').reduce((s,x)=>s+Number(x.nominal||0),0);
+        const tarik = arr.filter(x=>x.jenis==='Tarik Tunai').reduce((s,x)=>s+Number(x.nominal||0),0);
+        const omset = transfer + tarik;
+        const profit = arr.reduce((s,x)=>s+profitOf(x),0);
+        const admBank = arr.reduce((s,x)=>s+Number(x.admBank||0),0);
+        const count = arr.length;
+        return {label:MONTHS[mi]+' '+year, transfer, tarik, omset, profit, admBank, count};
+      });
+      document.getElementById('kpiSubtitle').textContent = `Periode: Tahun ${year}` + (elBranch.value?` • Cabang: ${elBranch.value}`:' • Semua Cabang');
+    }else{
+      const mi = Number(monSel);
+      const arr = data.filter(t=>monthIndex(t)===mi);
+      const transfer = arr.filter(x=>x.jenis==='Transfer').reduce((s,x)=>s+Number(x.nominal||0),0);
+      const tarik = arr.filter(x=>x.jenis==='Tarik Tunai').reduce((s,x)=>s+Number(x.nominal||0),0);
+      const omset = transfer + tarik;
+      const profit = arr.reduce((s,x)=>s+profitOf(x),0);
+      const admBank = arr.reduce((s,x)=>s+Number(x.admBank||0),0);
+      const count = arr.length;
+      rows = [{label:MONTHS[mi]+' '+year, transfer, tarik, omset, profit, admBank, count}];
+      document.getElementById('kpiSubtitle').textContent = `Periode: Tahun ${year} • Bulan ${MONTHS[mi]}` + (elBranch.value?` • Cabang: ${elBranch.value}`:' • Semua Cabang');
+    }
+  }
+
+  // Render tabel (owner-only kolom profit)
+  const tb=document.querySelector('#tblLap tbody');
+  if(rows.length===0){
+    const colCount = document.body.classList.contains('owner') ? 7 : 6;
+    tb.innerHTML = `<tr><td colspan="${colCount}" class="text-center text-muted">Belum ada transaksi pada periode ini</td></tr>`;
+  }else{
+    tb.innerHTML = rows.map(r=>`
+      <tr>
+        <td>${r.label}</td>
+        <td class="text-end" title="${r.omset}">${fmt(r.omset)}</td>
+        <td class="text-end" title="${r.transfer}">${fmt(r.transfer)}</td>
+        <td class="text-end" title="${r.tarik}">${fmt(r.tarik)}</td>
+        <td class="text-end owner-only" title="${r.profit}">${fmt(r.profit)}</td>
+        <td class="text-end" title="${r.admBank}">${fmt(r.admBank)}</td>
+        <td class="text-end" title="${r.count}">${r.count.toLocaleString('id-ID')}</td>
+      </tr>
+    `).join('');
+  }
+
+  // Total footer
+  const tot = rows.reduce((a,r)=>({
+    omset:a.omset+r.omset, transfer:a.transfer+r.transfer, tarik:a.tarik+r.tarik,
+    profit:a.profit+r.profit, admBank:a.admBank+r.admBank, count:a.count + r.count
+  }), {omset:0,transfer:0,tarik:0,profit:0,admBank:0,count:0});
+  document.getElementById('totOmset').textContent=fmt(tot.omset);
+  document.getElementById('totTransfer').textContent=fmt(tot.transfer);
+  document.getElementById('totTarik').textContent=fmt(tot.tarik);
+  document.getElementById('totProfit').textContent=fmt(tot.profit);
+  document.getElementById('totAdmBank').textContent=fmt(tot.admBank);
+  document.getElementById('totCount').textContent=tot.count.toLocaleString('id-ID');
+}
+</script>
+</body>
+</html>
